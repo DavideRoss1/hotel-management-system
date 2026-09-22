@@ -1,4 +1,10 @@
 import { getDipendenti, getDisponibilita, creaPrenotazione } from "./model.js";
+import { getCliente, creaCliente, modificaCliente, eliminaCliente } from "./model.js";
+import { mostraClienti, mostraFormCliente, messaggioClienti, confermaEliminazioneCliente } from "./view.js";
+import { getAddebiti, creaAddebito, registraPagamento } from "./model.js";
+import { mostraAddebiti, messaggioAddebiti, svuotaListaAddebiti, bloccaAddebiti, svuotaFormAddebito } from "./view.js";
+import { getListaPrenotazioni, getPrenotazione, checkinPrenotazione, checkoutPrenotazione } from "./model.js";
+import { mostraPrenotazioni, mostraDettaglio, messaggioDettaglio, bloccaOperazioni } from "./view.js";
 import { leggiForm, messaggioForm, aggiornaCamereForm, bloccaForm, mostraSuccesso } from "./view.js";
 import { getCamere, getPrenotazioni, getGiorni, oggi, spostaData, GIORNI_PLANNING } from "./model.js";
 import { camerePlanning, prenotazioniPlanning, getClienti, cellaLibera } from "./model.js";
@@ -135,5 +141,213 @@ export async function salvaPrenotazione(form) {
   if (creata) {
     await visualizzaCamere();
     mostraSuccesso();
+  }
+}
+
+export async function visualizzaPrenotazioni() {
+  if (caricamento) return;
+  caricamento = true;
+  mostraMessaggio("Caricamento delle prenotazioni…");
+  try {
+    mostraPrenotazioni(await getListaPrenotazioni());
+  } catch (error) {
+    mostraMessaggio(`${error.message}. Premi Prenotazioni per riprovare.`, true);
+  } finally {
+    caricamento = false;
+  }
+}
+
+async function caricaDettaglio(id, conferma = "") {
+  mostraDettaglio();
+  messaggioDettaglio(conferma || "Caricamento della prenotazione…");
+  try {
+    mostraDettaglio(await getPrenotazione(id));
+    messaggioDettaglio(conferma);
+    await caricaAddebiti(id);
+  } catch (error) {
+    messaggioDettaglio(`${conferma ? `${conferma}. ` : ""}${error.message}. Torna alle prenotazioni per riprovare.`, true);
+  }
+}
+
+export async function apriDettaglioPrenotazione(id) {
+  if (caricamento) return;
+  caricamento = true;
+  try {
+    await caricaDettaglio(id);
+  } finally {
+    caricamento = false;
+  }
+}
+
+export async function effettuaCheckin(id) {
+  await effettuaOperazione(id, checkinPrenotazione);
+}
+
+export async function effettuaCheckout(id) {
+  await effettuaOperazione(id, checkoutPrenotazione);
+}
+
+async function effettuaOperazione(id, operazione) {
+  if (caricamento) return;
+  caricamento = true;
+  bloccaOperazioni(true);
+  messaggioDettaglio("Operazione in corso…");
+  try {
+    const risultato = await operazione(id);
+    await caricaDettaglio(id, risultato.messaggio);
+    // Lista e planning vengono riletti dal server quando si torna a quelle viste.
+  } catch (error) {
+    messaggioDettaglio(error.message, true);
+  } finally {
+    bloccaOperazioni(false);
+    caricamento = false;
+  }
+}
+
+async function caricaAddebiti(idPrenotazione, conferma = "") {
+  // Togliamo i vecchi pulsanti: dopo un pagamento non devono restare utilizzabili.
+  svuotaListaAddebiti();
+  messaggioAddebiti(conferma || "Caricamento degli addebiti…");
+  try {
+    mostraAddebiti(await getAddebiti(idPrenotazione), idPrenotazione);
+    messaggioAddebiti(conferma);
+  } catch (error) {
+    messaggioAddebiti(`${conferma ? `${conferma}. ` : ""}${error.message}. Premi Ricarica addebiti per riprovare.`, true);
+  }
+}
+
+export async function ricaricaAddebiti(idPrenotazione) {
+  if (caricamento) return;
+  caricamento = true;
+  bloccaAddebiti(true);
+  try {
+    await caricaAddebiti(idPrenotazione);
+  } finally {
+    bloccaAddebiti(false);
+    caricamento = false;
+  }
+}
+
+export async function aggiungiAddebito(form) {
+  if (caricamento) return;
+  const dati = leggiForm(form);
+  const descrizione = dati.descrizione.trim();
+  const importo = Number(dati.importo);
+  if (!descrizione || !Number.isFinite(importo) || importo <= 0) {
+    messaggioAddebiti("Inserisci una descrizione e un importo numerico maggiore di zero.", true);
+    return;
+  }
+  caricamento = true;
+  bloccaAddebiti(true);
+  messaggioAddebiti("Aggiunta dell'addebito…");
+  try {
+    const risultato = await creaAddebito({
+      id_prenotazione: Number(form.dataset.prenotazione), descrizione, importo
+    });
+    svuotaFormAddebito(form);
+    await caricaAddebiti(form.dataset.prenotazione, risultato.messaggio);
+  } catch (error) {
+    messaggioAddebiti(error.message, true);
+  } finally {
+    bloccaAddebiti(false);
+    caricamento = false;
+  }
+}
+
+export async function pagaAddebito(form) {
+  if (caricamento) return;
+  const dati = leggiForm(form);
+  if (!["contanti", "carta", "bonifico"].includes(dati.modalita_pagamento)) {
+    messaggioAddebiti("Seleziona contanti, carta o bonifico.", true);
+    return;
+  }
+  caricamento = true;
+  bloccaAddebiti(true);
+  messaggioAddebiti("Registrazione del pagamento…");
+  try {
+    const risultato = await registraPagamento(form.dataset.addebito, dati.modalita_pagamento);
+    await caricaAddebiti(form.dataset.prenotazione, risultato.messaggio);
+  } catch (error) {
+    messaggioAddebiti(error.message, true);
+  } finally {
+    bloccaAddebiti(false);
+    caricamento = false;
+  }
+}
+
+async function caricaClienti(conferma = "") {
+  mostraMessaggio(conferma || "Caricamento dei clienti…");
+  try {
+    mostraClienti(await getClienti());
+    if (conferma) messaggioClienti(conferma);
+  } catch (error) {
+    mostraMessaggio(`${conferma ? `${conferma}. ` : ""}${error.message}. Premi Clienti per riprovare.`, true);
+  }
+}
+
+export async function visualizzaClienti() {
+  if (caricamento) return;
+  caricamento = true;
+  try {
+    await caricaClienti();
+  } finally {
+    caricamento = false;
+  }
+}
+
+export async function apriFormCliente(id = "") {
+  if (caricamento) return;
+  caricamento = true;
+  try {
+    // La modifica legge i dati attuali, senza mantenere una copia della lista.
+    const cliente = id ? await getCliente(id) : null;
+    mostraFormCliente(cliente);
+  } catch (error) {
+    messaggioClienti(error.message, true);
+  } finally {
+    caricamento = false;
+  }
+}
+
+export async function salvaCliente(form) {
+  if (caricamento) return;
+  const dati = leggiForm(form);
+  const cliente = {
+    nome: dati.nome.trim(),
+    cognome: dati.cognome.trim(),
+    codice_fiscale: dati.codice_fiscale.trim(),
+    data_di_nascita: dati.data_di_nascita
+  };
+  if (!cliente.nome || !cliente.cognome || !cliente.codice_fiscale || !cliente.data_di_nascita || !form.checkValidity()) {
+    messaggioClienti("Compila tutti i campi e inserisci una data di nascita valida.", true);
+    return;
+  }
+  const id = form.dataset.cliente;
+  caricamento = true;
+  bloccaForm(form, true);
+  messaggioClienti("Salvataggio del cliente…");
+  try {
+    if (id) await modificaCliente(id, cliente);
+    else await creaCliente(cliente);
+    await caricaClienti(id ? "Cliente modificato correttamente" : "Cliente creato correttamente");
+  } catch (error) {
+    messaggioClienti(error.message, true);
+  } finally {
+    bloccaForm(form, false);
+    caricamento = false;
+  }
+}
+
+export async function rimuoviCliente(id) {
+  if (caricamento || !confermaEliminazioneCliente()) return;
+  caricamento = true;
+  messaggioClienti("Eliminazione del cliente…");
+  try {
+    await eliminaCliente(id);
+    await caricaClienti("Cliente eliminato correttamente");
+  } catch (error) {
+    messaggioClienti(error.message, true);
+  } finally {
+    caricamento = false;
   }
 }

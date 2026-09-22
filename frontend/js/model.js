@@ -20,8 +20,40 @@ export async function getPrenotazioni(dal, al) {
 
 export async function getClienti() {
   const response = await fetch("/api/clienti");
-  if (!response.ok) throw new Error("Impossibile caricare i clienti");
-  return response.json();
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare i clienti");
+  return dati;
+}
+
+export async function getListaPrenotazioni() {
+  const response = await fetch("/api/prenotazioni");
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare le prenotazioni");
+  return dati.sort((a, b) => new Date(a.data_arrivo_prevista) - new Date(b.data_arrivo_prevista));
+}
+
+export async function getPrenotazione(id) {
+  const response = await fetch(`/api/prenotazioni/${encodeURIComponent(id)}`);
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare la prenotazione");
+  return dati;
+}
+
+export async function checkinPrenotazione(id) {
+  return registraOperazione(id, "checkin");
+}
+
+export async function checkoutPrenotazione(id) {
+  return registraOperazione(id, "checkout");
+}
+
+async function registraOperazione(id, operazione) {
+  const response = await fetch(`/api/prenotazioni/${encodeURIComponent(id)}/${operazione}`, {
+    method: "POST"
+  });
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile completare l'operazione");
+  return dati;
 }
 
 export function cellaLibera(camera, giorno, prenotazioni) {
@@ -73,5 +105,70 @@ export async function creaPrenotazione(prenotazione) {
   });
   const dati = await response.json();
   if (response.status !== 201) throw new Error(dati.errore || "Impossibile creare la prenotazione");
+  return dati;
+}
+
+export async function getAddebiti(idPrenotazione) {
+  const response = await fetch(`/api/addebiti/prenotazione/${encodeURIComponent(idPrenotazione)}`);
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare gli addebiti");
+  return dati;
+}
+
+export async function creaAddebito(addebito) {
+  const response = await fetch("/api/addebiti", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(addebito)
+  });
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile aggiungere l'addebito");
+  return dati;
+}
+
+export async function registraPagamento(idAddebito, modalita) {
+  const response = await fetch(`/api/addebiti/${encodeURIComponent(idAddebito)}/pagamento`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ modalita_pagamento: modalita })
+  });
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile registrare il pagamento");
+  return dati;
+}
+
+export async function getCliente(id) {
+  const response = await fetch(`/api/clienti/${encodeURIComponent(id)}`);
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare il cliente");
+  return dati;
+}
+
+export async function creaCliente(cliente) {
+  const response = await fetch("/api/clienti", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cliente)
+  });
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile creare il cliente");
+  return dati;
+}
+
+export async function modificaCliente(id, cliente) {
+  const response = await fetch(`/api/clienti/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cliente)
+  });
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile modificare il cliente");
+  return dati;
+}
+
+export async function eliminaCliente(id) {
+  const response = await fetch(`/api/clienti/${encodeURIComponent(id)}`, { method: "DELETE" });
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile eliminare il cliente");
   return dati;
 }

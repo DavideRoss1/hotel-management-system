@@ -139,3 +139,81 @@ button:focus-visible, .planning-scroll:focus-visible {
   font: inherit;
   min-width: 0;
 }
+
+.tabella-scroll {
+  overflow-x: auto;
+}
+
+.tabella-prenotazioni {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tabella-prenotazioni th, .tabella-prenotazioni td {
+  padding: 12px;
+  border-bottom: 1px solid #cbd3dc;
+  text-align: left;
+}
+
+.dettaglio-prenotazione dt {
+  margin-top: 12px;
+  font-weight: bold;
+}
+
+.dettaglio-prenotazione dd {
+  margin: 4px 0 0;
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+#sezione-addebiti {
+  margin-top: 24px;
+  border-top: 1px solid #cbd3dc;
+}
+
+.addebito {
+  padding: 12px 0;
+  border-bottom: 1px solid #cbd3dc;
+}
+
+#sezione-addebiti fieldset {
+  border: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+#sezione-addebiti label {
+  display: grid;
+  gap: 4px;
+}
+
+#sezione-addebiti input, #sezione-addebiti select {
+  padding: 8px;
+  font: inherit;
+}
+
+#form-cliente fieldset {
+  border: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  max-width: 440px;
+  min-width: 0;
+}
+
+#form-cliente label {
+  display: grid;
+  gap: 4px;
+}
+
+#form-cliente input {
+  padding: 8px;
+  font: inherit;
+  min-width: 0;
+}

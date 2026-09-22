@@ -86,7 +86,9 @@ export function mostraPlanning(camere, prenotazioni, giorni, oggi) {
       );
       if (giorniOccupati.length === 0) continue;
 
-      const barra = document.createElement("div");
+      const barra = document.createElement("button");
+      barra.type = "button";
+      barra.dataset.prenotazione = prenotazione.id_prenotazione;
       barra.className = "planning-prenotazione";
       barra.style.gridRow = riga;
       barra.style.gridColumn = `${giorni.indexOf(giorniOccupati[0]) + 2} / span ${giorniOccupati.length}`;
@@ -195,4 +197,272 @@ export function mostraSuccesso() {
   messaggio.setAttribute("role", "status");
   messaggio.textContent = "Prenotazione creata correttamente";
   document.querySelector("#contenuto").prepend(messaggio);
+}
+
+// Le risposte non filtrate contengono date ISO; le date SQL sono già giorni locali.
+function formattaData(valore, conOra = false) {
+  if (!valore) return "—";
+  const data = new Date(valore.length === 10 ? `${valore}T00:00:00` : valore);
+  return conOra ? data.toLocaleString("it-IT") : data.toLocaleDateString("it-IT");
+}
+
+export function mostraPrenotazioni(prenotazioni) {
+  const contenuto = document.querySelector("#contenuto");
+  contenuto.innerHTML = `<h2>Prenotazioni</h2>
+    <div class="tabella-scroll">
+      <table class="tabella-prenotazioni">
+        <thead><tr><th scope="col">ID</th><th scope="col">Cliente</th><th scope="col">Camera</th>
+          <th scope="col">Arrivo</th><th scope="col">Partenza</th><th scope="col">Numero ospiti</th>
+          <th scope="col">Stato</th><th scope="col">Azioni</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>`;
+  const corpo = contenuto.querySelector("tbody");
+  for (const prenotazione of prenotazioni) {
+    const riga = document.createElement("tr");
+    const valori = [prenotazione.id_prenotazione,
+      `${prenotazione.nome_cliente} ${prenotazione.cognome_cliente}`, prenotazione.numero_camera,
+      formattaData(prenotazione.data_arrivo_prevista), formattaData(prenotazione.data_partenza_prevista),
+      prenotazione.numero_ospiti, prenotazione.stato_prenotazione];
+    for (const valore of valori) {
+      const cella = document.createElement("td");
+      cella.textContent = valore;
+      riga.append(cella);
+    }
+    const azioni = document.createElement("td");
+    const pulsante = document.createElement("button");
+    pulsante.type = "button";
+    pulsante.textContent = "Dettagli";
+    pulsante.dataset.prenotazione = prenotazione.id_prenotazione;
+    azioni.append(pulsante);
+    riga.append(azioni);
+    corpo.append(riga);
+  }
+  if (prenotazioni.length === 0) {
+    const messaggio = document.createElement("p");
+    messaggio.textContent = "Nessuna prenotazione presente.";
+    contenuto.append(messaggio);
+  }
+}
+
+export function mostraDettaglio(prenotazione = null) {
+  const contenuto = document.querySelector("#contenuto");
+  contenuto.innerHTML = `<h2>Dettaglio prenotazione</h2>
+    <button type="button" id="torna-prenotazioni">Torna alle prenotazioni</button>
+    <p id="messaggio-dettaglio" role="status"></p>
+    <dl class="dettaglio-prenotazione"></dl>
+    <div id="operazioni-prenotazione"></div>`;
+  if (!prenotazione) return;
+  contenuto.querySelector("h2").textContent = `Prenotazione #${prenotazione.id_prenotazione}`;
+  const campi = [
+    ["Cliente", `${prenotazione.nome_cliente} ${prenotazione.cognome_cliente}`],
+    ["Camera", prenotazione.numero_camera],
+    ["Tipologia", prenotazione.tipologia],
+    ["Numero ospiti", prenotazione.numero_ospiti],
+    ["Arrivo previsto", formattaData(prenotazione.data_arrivo_prevista)],
+    ["Partenza prevista", formattaData(prenotazione.data_partenza_prevista)],
+    ["Stato prenotazione", prenotazione.stato_prenotazione],
+    ["Data/ora check-in", formattaData(prenotazione.data_ora_checkin, true)],
+    ["Data/ora check-out", formattaData(prenotazione.data_ora_checkout, true)],
+    ["Dipendente", [prenotazione.nome_dipendente, prenotazione.cognome_dipendente].filter(Boolean).join(" ") || "Non associato"]
+  ];
+  for (const [nome, valore] of campi) {
+    const etichetta = document.createElement("dt");
+    etichetta.textContent = nome;
+    const dato = document.createElement("dd");
+    dato.textContent = valore;
+    contenuto.querySelector("dl").append(etichetta, dato);
+  }
+  const stato = prenotazione.stato_prenotazione;
+  if (stato === "confermata" || stato === "in corso") {
+    const pulsante = document.createElement("button");
+    pulsante.type = "button";
+    pulsante.className = "pulsante-primario";
+    pulsante.dataset.operazione = stato === "confermata" ? "checkin" : "checkout";
+    pulsante.dataset.id = prenotazione.id_prenotazione;
+    pulsante.textContent = stato === "confermata" ? "Effettua check-in" : "Effettua check-out";
+    contenuto.querySelector("#operazioni-prenotazione").append(pulsante);
+  }
+  mostraSezioneAddebiti(prenotazione.id_prenotazione);
+}
+
+export function messaggioDettaglio(testo, errore = false) {
+  const messaggio = document.querySelector("#messaggio-dettaglio");
+  messaggio.textContent = testo;
+  messaggio.setAttribute("role", errore ? "alert" : "status");
+}
+
+export function bloccaOperazioni(bloccato) {
+  document.querySelectorAll("[data-operazione]").forEach(pulsante => {
+    pulsante.disabled = bloccato;
+  });
+}
+
+function mostraSezioneAddebiti(idPrenotazione) {
+  const sezione = document.createElement("section");
+  sezione.id = "sezione-addebiti";
+  sezione.innerHTML = `<h3>Addebiti</h3>
+    <p id="messaggio-addebiti" role="status"></p>
+    <button type="button" id="ricarica-addebiti">Ricarica addebiti</button>
+    <div id="lista-addebiti"></div>
+    <h4>Nuovo addebito</h4>
+    <form id="form-addebito" novalidate>
+      <fieldset>
+        <label>Descrizione <input name="descrizione" type="text" required></label>
+        <label>Importo <input name="importo" type="number" step="any" required></label>
+        <button type="submit">Aggiungi addebito</button>
+      </fieldset>
+    </form>`;
+  sezione.querySelector("#form-addebito").dataset.prenotazione = idPrenotazione;
+  sezione.querySelector("#ricarica-addebiti").dataset.id = idPrenotazione;
+  document.querySelector("#contenuto").append(sezione);
+}
+
+export function mostraAddebiti(addebiti, idPrenotazione) {
+  const lista = document.querySelector("#lista-addebiti");
+  lista.replaceChildren();
+  const euro = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
+  let totale = 0;
+  for (const addebito of addebiti) {
+    const riga = document.createElement("div");
+    riga.className = "addebito";
+    const testo = document.createElement("p");
+    const pagato = Number(addebito.pagato) === 1;
+    totale += Number(addebito.importo);
+    testo.textContent = `${addebito.descrizione} — ${euro.format(Number(addebito.importo))} — ${pagato ? "Pagato" : "Non pagato"}`;
+    riga.append(testo);
+    if (addebito.modalita_pagamento) {
+      const modalita = document.createElement("p");
+      modalita.textContent = `Modalità di pagamento: ${addebito.modalita_pagamento}`;
+      riga.append(modalita);
+    }
+    if (addebito.data_pagamento) {
+      const data = document.createElement("p");
+      data.textContent = `Data di pagamento: ${formattaData(addebito.data_pagamento)}`;
+      riga.append(data);
+    }
+    if (!pagato) {
+      const form = document.createElement("form");
+      form.className = "form-pagamento";
+      form.dataset.addebito = addebito.id_addebito;
+      form.dataset.prenotazione = idPrenotazione;
+      form.innerHTML = `<fieldset>
+        <label>Modalità di pagamento
+          <select name="modalita_pagamento" required>
+            <option value="">Seleziona modalità</option>
+            <option value="contanti">contanti</option>
+            <option value="carta">carta</option>
+            <option value="bonifico">bonifico</option>
+          </select>
+        </label>
+        <button type="submit">Registra pagamento</button>
+      </fieldset>`;
+      riga.append(form);
+    }
+    lista.append(riga);
+  }
+  if (addebiti.length === 0) {
+    const vuota = document.createElement("p");
+    vuota.textContent = "Nessun addebito presente.";
+    lista.append(vuota);
+  }
+  const riepilogo = document.createElement("p");
+  riepilogo.textContent = `Totale addebiti: ${euro.format(totale)}`;
+  lista.append(riepilogo);
+}
+
+export function messaggioAddebiti(testo, errore = false) {
+  const messaggio = document.querySelector("#messaggio-addebiti");
+  messaggio.textContent = testo;
+  messaggio.setAttribute("role", errore ? "alert" : "status");
+}
+
+export function svuotaListaAddebiti() {
+  document.querySelector("#lista-addebiti").replaceChildren();
+}
+
+export function bloccaAddebiti(bloccato) {
+  document.querySelectorAll("#sezione-addebiti fieldset, #ricarica-addebiti").forEach(elemento => {
+    elemento.disabled = bloccato;
+  });
+}
+
+export function svuotaFormAddebito(form) {
+  form.reset();
+}
+
+export function mostraClienti(clienti) {
+  const contenuto = document.querySelector("#contenuto");
+  contenuto.innerHTML = `<h2>Clienti</h2>
+    <p id="messaggio-clienti" role="status"></p>
+    <button type="button" id="nuovo-cliente">+ Nuovo cliente</button>
+    <div class="tabella-scroll">
+      <table class="tabella-prenotazioni">
+        <thead><tr><th scope="col">ID</th><th scope="col">Nome</th><th scope="col">Cognome</th>
+          <th scope="col">Codice fiscale</th><th scope="col">Data di nascita</th><th scope="col">Azioni</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>`;
+  for (const cliente of clienti) {
+    const riga = document.createElement("tr");
+    for (const valore of [cliente.id_cliente, cliente.nome, cliente.cognome, cliente.codice_fiscale, formattaData(cliente.data_di_nascita)]) {
+      const cella = document.createElement("td");
+      cella.textContent = valore;
+      riga.append(cella);
+    }
+    const azioni = document.createElement("td");
+    const modifica = document.createElement("button");
+    modifica.type = "button";
+    modifica.textContent = "Modifica";
+    modifica.dataset.modificaCliente = cliente.id_cliente;
+    const elimina = document.createElement("button");
+    elimina.type = "button";
+    elimina.textContent = "Elimina";
+    elimina.dataset.eliminaCliente = cliente.id_cliente;
+    azioni.append(modifica, elimina);
+    riga.append(azioni);
+    contenuto.querySelector("tbody").append(riga);
+  }
+  if (clienti.length === 0) messaggioClienti("Nessun cliente presente.");
+}
+
+export function mostraFormCliente(cliente = null) {
+  const contenuto = document.querySelector("#contenuto");
+  contenuto.innerHTML = `<h2></h2>
+    <p id="messaggio-clienti" role="status"></p>
+    <form id="form-cliente" novalidate>
+      <fieldset>
+        <label>Nome <input name="nome" type="text" required></label>
+        <label>Cognome <input name="cognome" type="text" required></label>
+        <label>Codice fiscale <input name="codice_fiscale" type="text" required></label>
+        <label>Data di nascita <input name="data_di_nascita" type="date" required></label>
+        <button type="submit">Salva cliente</button>
+        <button type="button" id="annulla-cliente">Annulla</button>
+      </fieldset>
+    </form>`;
+  contenuto.querySelector("h2").textContent = cliente ? "Modifica cliente" : "Nuovo cliente";
+  const form = contenuto.querySelector("#form-cliente");
+  form.dataset.cliente = cliente ? cliente.id_cliente : "";
+  if (cliente) {
+    for (const campo of ["nome", "cognome", "codice_fiscale"]) form.elements[campo].value = cliente[campo] || "";
+    if (cliente.data_di_nascita) {
+      // mysql2 restituisce una data ISO: usiamo il giorno locale, come nella tabella.
+      const valore = cliente.data_di_nascita;
+      const data = new Date(valore.length === 10 ? `${valore}T00:00:00` : valore);
+      const mese = String(data.getMonth() + 1).padStart(2, "0");
+      const giorno = String(data.getDate()).padStart(2, "0");
+      form.elements.data_di_nascita.value = `${data.getFullYear()}-${mese}-${giorno}`;
+    }
+  }
+  form.elements.nome.focus();
+}
+
+export function messaggioClienti(testo, errore = false) {
+  const messaggio = document.querySelector("#messaggio-clienti");
+  messaggio.textContent = testo;
+  messaggio.setAttribute("role", errore ? "alert" : "status");
+}
+
+export function confermaEliminazioneCliente() {
+  return window.confirm("Eliminare questo cliente?");
 }

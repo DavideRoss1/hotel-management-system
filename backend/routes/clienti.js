@@ -151,6 +151,12 @@ router.delete("/:id", async (req, res) => {
   } catch (error) {
     console.error(error);
 
+    if (error.code === "ER_ROW_IS_REFERENCED_2" || error.code === "ER_ROW_IS_REFERENCED") {
+      return res.status(409).json({
+        errore: "Impossibile eliminare il cliente perché è associato a prenotazioni."
+      });
+    }
+
     res.status(500).json({
       errore: "Errore durante l'eliminazione del cliente"
     });
