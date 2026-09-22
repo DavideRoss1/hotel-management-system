@@ -1,0 +1,141 @@
+body {
+  margin: 24px;
+  font-family: Arial, sans-serif;
+  color: #243444;
+}
+
+button {
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+button:focus-visible, .planning-scroll:focus-visible {
+  outline: 3px solid #2164a5;
+  outline-offset: 2px;
+}
+
+.planning-comandi {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.planning-scroll {
+  overflow: auto;
+  max-height: 70vh;
+  border: 1px solid #cbd3dc;
+}
+
+.planning-griglia {
+  display: grid;
+  grid-template-columns: 180px repeat(14, minmax(120px, 1fr));
+  width: max(100%, 1860px);
+  isolation: isolate;
+}
+
+.planning-intestazione, .planning-camera, .planning-cella {
+  box-sizing: border-box;
+  border-right: 1px solid #cbd3dc;
+  border-bottom: 1px solid #cbd3dc;
+  background: white;
+}
+
+.planning-intestazione {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 14px 8px;
+  background: #eaf0f5;
+  font-weight: bold;
+  text-align: center;
+}
+
+.planning-camera {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  padding: 12px;
+  white-space: pre-line;
+  line-height: 1.5;
+  background: #f1f4f7;
+}
+
+.planning-camera.planning-intestazione {
+  z-index: 4;
+}
+
+.planning-cella {
+  min-height: 100px;
+}
+
+.planning-oggi {
+  background: #fff3cc;
+}
+
+.planning-prenotazione {
+  z-index: 1;
+  align-self: stretch;
+  min-width: 0;
+  margin: 6px 2px;
+  padding: 10px;
+  border: 1px solid #80aecb;
+  border-radius: 5px;
+  background: #dceef9;
+  color: #163f59;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.pulsante-primario {
+  background: #173e65;
+  color: white;
+  border: 1px solid #173e65;
+  border-radius: 4px;
+  font-weight: bold;
+}
+
+.planning-cella-libera {
+  border-top: 0;
+  border-left: 0;
+  border-radius: 0;
+}
+
+.planning-cella-libera:hover {
+  background: #dceef9;
+}
+
+.planning-cella-libera:focus-visible {
+  outline-offset: -4px;
+}
+
+.planning-cella.planning-cella-bloccata {
+  background: #e4e7eb;
+}
+
+#pannello-prenotazione {
+  padding: 16px;
+  margin-bottom: 20px;
+  background: #f1f4f7;
+  border: 1px solid #cbd3dc;
+  border-radius: 5px;
+}
+
+#form-prenotazione {
+  display: grid;
+  gap: 12px;
+  max-width: 440px;
+}
+
+#form-prenotazione label {
+  display: grid;
+  gap: 4px;
+}
+
+#form-prenotazione input, #form-prenotazione select {
+  padding: 8px;
+  font: inherit;
+  min-width: 0;
+}

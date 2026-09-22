@@ -1,0 +1,73 @@
+POST http://localhost:3000/api/clienti
+Content-Type: application/json
+
+{
+  "nome": "Mario",
+  "cognome": "Rossi",
+  "codice_fiscale": "RSSMRA90A01H501Z",
+  "data_di_nascita": "1990-01-01"
+}
+
+
+###
+
+PUT http://localhost:3000/api/clienti/7
+Content-Type: application/json
+
+{
+  "nome": "Mario",
+  "cognome": "Rossi",
+  "codice_fiscale": "RSSMRA90A01H501Z",
+  "data_di_nascita": "1991-01-01"
+}
+
+###
+
+POST http://localhost:3000/api/prenotazioni
+Content-Type: application/json
+
+{
+  "id_camera": 4,
+  "id_cliente": 2,
+  "id_dipendente": 1,
+  "numero_ospiti": 2,
+  "data_arrivo_prevista": "2026-10-10",
+  "data_partenza_prevista": "2026-10-13"
+}
+
+
+###
+
+
+
+###
+
+DELETE http://localhost:3000/api/clienti/7
+
+
+
+###
+
+GET http://localhost:3000/api/addebiti/prenotazione/1
+
+
+###
+
+POST http://localhost:3000/api/addebiti
+Content-Type: application/json
+
+{
+  "id_prenotazione": 10,
+  "descrizione": "Consumazione minibar",
+  "importo": 18.50
+}
+
+
+###
+
+PUT http://localhost:3000/api/addebiti/7/pagamento
+Content-Type: application/json
+
+{
+  "modalita_pagamento": "carta"
+}
