@@ -1,4 +1,5 @@
 import { getDipendenti, getDisponibilita, creaPrenotazione } from "./model.js";
+import { cameraSceltaForm } from "./view.js";
 import { getCliente, creaCliente, modificaCliente, eliminaCliente } from "./model.js";
 import { mostraClienti, mostraFormCliente, messaggioClienti, confermaEliminazioneCliente } from "./view.js";
 import { getAddebiti, creaAddebito, registraPagamento } from "./model.js";
@@ -80,23 +81,26 @@ export async function aggiornaDisponibilita(form) {
   if (caricamento) return;
   const richiesta = ++richiestaDisponibilita;
   const dati = leggiForm(form);
+  const selezionata = cameraSceltaForm(form);
   const ospiti = Number(dati.numero_ospiti);
   if (!dati.arrivo || !dati.partenza || dati.partenza <= dati.arrivo || !Number.isInteger(ospiti) || ospiti <= 0) {
-    messaggioForm(form, "Inserisci arrivo, partenza successiva e un numero intero di ospiti maggiore di zero.");
+    aggiornaCamereForm(form, [], selezionata, "Inserisci arrivo, partenza e ospiti");
+    messaggioForm(form, "Inserisci date valide in formato gg/mm/aaaa, con partenza successiva all'arrivo, e un numero intero di ospiti maggiore di zero.");
     return;
   }
+  aggiornaCamereForm(form, [], selezionata, "Verifica disponibilità…");
   messaggioForm(form, "Verifica disponibilità…");
   try {
     const camere = await getDisponibilita(dati.arrivo, dati.partenza, ospiti);
     // Una risposta precedente non deve sostituire quella delle ultime date inserite.
     if (richiesta !== richiestaDisponibilita || !form.isConnected) return;
-    aggiornaCamereForm(form, camere, dati.id_camera);
-    const sceltaDisponibile = camere.some(camera => String(camera.id_camera) === dati.id_camera);
+    aggiornaCamereForm(form, camere, selezionata);
+    const sceltaDisponibile = camere.some(camera => String(camera.id_camera) === selezionata);
     messaggioForm(form, camere.length === 0 ? "Nessuna camera disponibile per il soggiorno richiesto." :
-      dati.id_camera && !sceltaDisponibile ? "La camera scelta non è disponibile. Seleziona un'altra camera." : "Camere disponibili aggiornate.");
+      selezionata && !sceltaDisponibile ? "La camera scelta non è disponibile. Seleziona un'altra camera." : "Camere disponibili aggiornate.");
   } catch (error) {
     if (richiesta !== richiestaDisponibilita || !form.isConnected) return;
-    aggiornaCamereForm(form, []);
+    aggiornaCamereForm(form, [], selezionata, "Disponibilità non caricata");
     messaggioForm(form, error.message);
   }
 }
@@ -105,6 +109,14 @@ export async function salvaPrenotazione(form) {
   if (caricamento) return;
   const dati = leggiForm(form);
   const ospiti = Number(dati.numero_ospiti);
+  if (!dati.arrivo || !dati.partenza) {
+    messaggioForm(form, "Inserisci arrivo e partenza come date valide in formato gg/mm/aaaa.");
+    return;
+  }
+  if (dati.partenza <= dati.arrivo) {
+    messaggioForm(form, "La partenza deve essere successiva all'arrivo.");
+    return;
+  }
   if (!dati.id_camera || !dati.id_cliente || !dati.id_dipendente ||
       !Number.isInteger(ospiti) || ospiti <= 0 || !dati.arrivo || !dati.partenza || dati.partenza <= dati.arrivo) {
     messaggioForm(form, "Seleziona camera, cliente e dipendente; inserisci ospiti interi maggiori di zero e partenza successiva all'arrivo.");

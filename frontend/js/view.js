@@ -122,9 +122,9 @@ export function mostraFormPrenotazione(camere, clienti, idCamera, arrivo, dipend
     <p id="messaggio-clienti" role="status"></p>
     <form id="form-prenotazione" novalidate>
       <fieldset style="border: 0; padding: 0; display: grid; gap: 12px; min-width: 0;">
-      <label>Camera <select name="id_camera" required><option value="">Seleziona una camera</option></select></label>
-      <label>Arrivo <input type="date" name="arrivo" required></label>
-      <label>Partenza <input type="date" name="partenza" required></label>
+      <label>Camera <select name="id_camera" required disabled><option value="">Inserisci arrivo, partenza e ospiti</option></select></label>
+      <label>Arrivo (gg/mm/aaaa) <input type="text" name="arrivo" placeholder="gg/mm/aaaa" maxlength="10" required></label>
+      <label>Partenza (gg/mm/aaaa) <input type="text" name="partenza" placeholder="gg/mm/aaaa" maxlength="10" required></label>
       <label>Numero ospiti <input type="number" name="numero_ospiti" min="1" step="1" required></label>
       <label>Cliente <select name="id_cliente" required><option value="">Seleziona un cliente</option></select></label>
       <label>Dipendente <select name="id_dipendente"><option value="">Seleziona un dipendente</option></select></label>
@@ -142,7 +142,7 @@ export function mostraFormPrenotazione(camere, clienti, idCamera, arrivo, dipend
     selezioneCamera.append(opzione);
   }
   selezioneCamera.value = String(idCamera);
-  pannello.querySelector('[name="arrivo"]').value = arrivo;
+  pannello.querySelector('[name="arrivo"]').value = arrivo ? arrivo.split("-").reverse().join("/") : "";
   const selezioneCliente = pannello.querySelector('[name="id_cliente"]');
   for (const cliente of clienti) {
     const opzione = document.createElement("option");
@@ -159,7 +159,7 @@ export function mostraFormPrenotazione(camere, clienti, idCamera, arrivo, dipend
     selezioneDipendente.append(opzione);
   }
   if (!messaggio && dipendenti.length === 0) pannello.querySelector("#messaggio-clienti").textContent = "Nessun dipendente disponibile.";
-  selezioneCamera.focus();
+  pannello.querySelector(idCamera ? '[name="partenza"]' : '[name="arrivo"]').focus();
 }
 
 export function nascondiFormPrenotazione() {
@@ -169,20 +169,48 @@ export function nascondiFormPrenotazione() {
 }
 
 export function leggiForm(form) {
-  return Object.fromEntries(new FormData(form));
+  const dati = Object.fromEntries(new FormData(form));
+  if (form.id === "form-prenotazione") {
+    dati.arrivo = dataPrenotazioneISO(dati.arrivo);
+    dati.partenza = dataPrenotazioneISO(dati.partenza);
+  }
+  return dati;
+}
+
+// Il testo del form è italiano; le API continuano a ricevere YYYY-MM-DD.
+function dataPrenotazioneISO(valore) {
+  const parti = valore.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!parti) return "";
+  const iso = `${parti[3]}-${parti[2]}-${parti[1]}`;
+  const data = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(data.getTime()) || data.toISOString().slice(0, 10) !== iso) return "";
+  return iso;
 }
 
 export function messaggioForm(form, testo) {
   form.parentElement.querySelector("#messaggio-clienti").textContent = testo;
 }
 
-export function aggiornaCamereForm(form, camere, selezionata = "") {
+export function cameraSceltaForm(form) {
   const select = form.elements.id_camera;
-  select.innerHTML = '<option value="">Seleziona una camera</option>';
+  return select.value || select.dataset.selezionata || "";
+}
+
+export function aggiornaCamereForm(form, camere, selezionata = "", attesa = "") {
+  const select = form.elements.id_camera;
+  select.replaceChildren();
+  const indicazione = document.createElement("option");
+  indicazione.value = "";
+  indicazione.textContent = attesa || (camere.length ? "Seleziona una camera" : "Nessuna camera disponibile");
+  select.append(indicazione);
+  select.disabled = Boolean(attesa) || camere.length === 0;
+  // Conserviamo la scelta mentre attendiamo date complete o la risposta dell'API.
+  select.dataset.selezionata = attesa ? selezionata : "";
   for (const camera of camere) {
     const opzione = document.createElement("option");
     opzione.value = camera.id_camera;
-    opzione.textContent = `${camera.numero_camera} — ${camera.tipologia}`;
+    const prezzo = Number(camera.prezzo_per_notte).toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+    opzione.textContent = `${camera.numero_camera} - ${camera.tipologia} - ${prezzo}/notte`;
     select.append(opzione);
   }
   select.value = camere.some(camera => String(camera.id_camera) === String(selezionata)) ? selezionata : "";

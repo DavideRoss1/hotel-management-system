@@ -2,7 +2,7 @@
   "name": "hotel-web",
   "version": "1.0.0",
   "description": "",
-  "main": "beckend/app.js",
+  "main": "backend/app.js",
   "scripts": {
     "start": "node backend/app.js",
     "dev": "nodemon backend/app.js"

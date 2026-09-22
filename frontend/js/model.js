@@ -4,8 +4,8 @@ export let prenotazioniPlanning = [];
 
 export async function getCamere() {
   const response = await fetch("/api/camere");
-  if (!response.ok) throw new Error("Impossibile caricare le camere");
   const camere = await response.json();
+  if (!response.ok) throw new Error(camere.errore || "Impossibile caricare le camere");
   camerePlanning = camere.sort((a, b) => Number(a.numero_camera) - Number(b.numero_camera));
   return camerePlanning;
 }
@@ -13,8 +13,12 @@ export async function getCamere() {
 export async function getPrenotazioni(dal, al) {
   const parametri = new URLSearchParams({ dal, al });
   const response = await fetch(`/api/prenotazioni?${parametri}`);
-  if (!response.ok) throw new Error("Impossibile caricare le prenotazioni");
-  prenotazioniPlanning = await response.json();
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare le prenotazioni");
+  // Come nell'API disponibilità, soltanto queste prenotazioni occupano la camera.
+  prenotazioniPlanning = dati.filter(prenotazione =>
+    prenotazione.stato_prenotazione === "confermata" || prenotazione.stato_prenotazione === "in corso"
+  );
   return prenotazioniPlanning;
 }
 
