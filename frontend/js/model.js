@@ -176,3 +176,14 @@ export async function eliminaCliente(id) {
   if (!response.ok) throw new Error(dati.errore || "Impossibile eliminare il cliente");
   return dati;
 }
+
+export async function modificaStatoCamera(id, stato) {
+  const response = await fetch(`/api/camere/${encodeURIComponent(id)}/stato`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ stato })
+  });
+  const dati = await response.json();
+  if (!response.ok) throw new Error(dati.errore || "Impossibile aggiornare lo stato della camera");
+  return dati;
+}

@@ -1,3 +1,5 @@
+import { modificaStatoCamera } from "./model.js";
+import { mostraStatoCamera } from "./view.js";
 import { getDipendenti, getDisponibilita, creaPrenotazione } from "./model.js";
 import { cameraSceltaForm } from "./view.js";
 import { getCliente, creaCliente, modificaCliente, eliminaCliente } from "./model.js";
@@ -362,4 +364,31 @@ export async function rimuoviCliente(id) {
   } finally {
     caricamento = false;
   }
+}
+
+export function apriStatoCamera(id) {
+  if (caricamento) return;
+  const camera = camerePlanning.find(camera => String(camera.id_camera) === String(id));
+  if (camera) mostraStatoCamera(camera);
+}
+
+export async function salvaStatoCamera(form) {
+  if (caricamento) return;
+  caricamento = true;
+  const stato = form.elements.stato.value;
+  const messaggio = form.querySelector("p");
+  form.querySelector("fieldset").disabled = true;
+  messaggio.setAttribute("role", "status");
+  messaggio.textContent = "Salvataggio…";
+  try {
+    await modificaStatoCamera(form.dataset.id, stato);
+  } catch (error) {
+    messaggio.setAttribute("role", "alert");
+    messaggio.textContent = error.message;
+    return;
+  } finally {
+    caricamento = false;
+    form.querySelector("fieldset").disabled = false;
+  }
+  await visualizzaCamere();
 }

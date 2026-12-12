@@ -19,6 +19,7 @@ export function mostraPlanning(camere, prenotazioni, giorni, oggi) {
       <strong id="planning-periodo"></strong>
       <button type="button" id="nuova-prenotazione" class="pulsante-primario">+ Nuova prenotazione</button>
     </div>
+    <section id="pannello-stato-camera" hidden aria-labelledby="titolo-stato-camera"></section>
     <section id="pannello-prenotazione" hidden aria-labelledby="titolo-prenotazione"></section>
     <div class="planning-scroll" tabindex="0" role="region" aria-label="Planning camere, scorrere per vedere tutti i giorni">
       <div class="planning-griglia"></div>
@@ -50,7 +51,10 @@ export function mostraPlanning(camere, prenotazioni, giorni, oggi) {
 
   for (const [indice, camera] of camere.entries()) {
     const riga = indice + 2;
-    const etichetta = document.createElement("div");
+    const etichetta = document.createElement("button");
+    etichetta.type = "button";
+    etichetta.dataset.modificaStatoCamera = camera.id_camera;
+    etichetta.setAttribute("aria-label", `Modifica stato camera ${camera.numero_camera}: ${camera.stato}`);
     etichetta.className = "planning-camera";
     etichetta.style.gridRow = riga;
     etichetta.style.gridColumn = 1;
@@ -123,8 +127,8 @@ export function mostraFormPrenotazione(camere, clienti, idCamera, arrivo, dipend
     <form id="form-prenotazione" novalidate>
       <fieldset style="border: 0; padding: 0; display: grid; gap: 12px; min-width: 0;">
       <label>Camera <select name="id_camera" required disabled><option value="">Inserisci arrivo, partenza e ospiti</option></select></label>
-      <label>Arrivo (gg/mm/aaaa) <input type="text" name="arrivo" placeholder="gg/mm/aaaa" maxlength="10" required></label>
-      <label>Partenza (gg/mm/aaaa) <input type="text" name="partenza" placeholder="gg/mm/aaaa" maxlength="10" required></label>
+      <label>Arrivo (gg/mm/aaaa) <input type="text" placeholder="gg/mm/aaaa" maxlength="10" name="arrivo" required></label>
+      <label>Partenza (gg/mm/aaaa) <input type="text" placeholder="gg/mm/aaaa" maxlength="10" name="partenza" required></label>
       <label>Numero ospiti <input type="number" name="numero_ospiti" min="1" step="1" required></label>
       <label>Cliente <select name="id_cliente" required><option value="">Seleziona un cliente</option></select></label>
       <label>Dipendente <select name="id_dipendente"><option value="">Seleziona un dipendente</option></select></label>
@@ -170,21 +174,19 @@ export function nascondiFormPrenotazione() {
 
 export function leggiForm(form) {
   const dati = Object.fromEntries(new FormData(form));
-  if (form.id === "form-prenotazione") {
-    dati.arrivo = dataPrenotazioneISO(dati.arrivo);
-    dati.partenza = dataPrenotazioneISO(dati.partenza);
+  for (const campo of ["arrivo", "partenza", "data_di_nascita"]) {
+    if (campo in dati) dati[campo] = dataFormISO(dati[campo]);
   }
   return dati;
 }
 
-// Il testo del form è italiano; le API continuano a ricevere YYYY-MM-DD.
-function dataPrenotazioneISO(valore) {
+// I campi mostrano gg/mm/aaaa; le API ricevono date ISO valide.
+function dataFormISO(valore) {
   const parti = valore.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!parti) return "";
   const iso = `${parti[3]}-${parti[2]}-${parti[1]}`;
   const data = new Date(`${iso}T00:00:00Z`);
-  if (Number.isNaN(data.getTime()) || data.toISOString().slice(0, 10) !== iso) return "";
-  return iso;
+  return !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === iso ? iso : "";
 }
 
 export function messaggioForm(form, testo) {
@@ -311,7 +313,7 @@ export function mostraDettaglio(prenotazione = null) {
     pulsante.textContent = stato === "confermata" ? "Effettua check-in" : "Effettua check-out";
     contenuto.querySelector("#operazioni-prenotazione").append(pulsante);
   }
-  mostraSezioneAddebiti(prenotazione.id_prenotazione);
+  mostraSezioneAddebiti(prenotazione.id_prenotazione, stato);
 }
 
 export function messaggioDettaglio(testo, errore = false) {
@@ -326,22 +328,23 @@ export function bloccaOperazioni(bloccato) {
   });
 }
 
-function mostraSezioneAddebiti(idPrenotazione) {
+function mostraSezioneAddebiti(idPrenotazione, stato) {
+  const aggiuntaConsentita = !["conclusa", "rifiutata"].includes(stato);
   const sezione = document.createElement("section");
   sezione.id = "sezione-addebiti";
   sezione.innerHTML = `<h3>Addebiti</h3>
     <p id="messaggio-addebiti" role="status"></p>
     <button type="button" id="ricarica-addebiti">Ricarica addebiti</button>
     <div id="lista-addebiti"></div>
-    <h4>Nuovo addebito</h4>
+    ${aggiuntaConsentita ? `<h4>Nuovo addebito</h4>
     <form id="form-addebito" novalidate>
       <fieldset>
         <label>Descrizione <input name="descrizione" type="text" required></label>
         <label>Importo <input name="importo" type="number" step="any" required></label>
         <button type="submit">Aggiungi addebito</button>
       </fieldset>
-    </form>`;
-  sezione.querySelector("#form-addebito").dataset.prenotazione = idPrenotazione;
+    </form>` : ""}`;
+  if (aggiuntaConsentita) sezione.querySelector("#form-addebito").dataset.prenotazione = idPrenotazione;
   sezione.querySelector("#ricarica-addebiti").dataset.id = idPrenotazione;
   document.querySelector("#contenuto").append(sezione);
 }
@@ -463,7 +466,7 @@ export function mostraFormCliente(cliente = null) {
         <label>Nome <input name="nome" type="text" required></label>
         <label>Cognome <input name="cognome" type="text" required></label>
         <label>Codice fiscale <input name="codice_fiscale" type="text" required></label>
-        <label>Data di nascita <input name="data_di_nascita" type="date" required></label>
+        <label>Data di nascita (gg/mm/aaaa) <input name="data_di_nascita" type="text" placeholder="gg/mm/aaaa" maxlength="10" required></label>
         <button type="submit">Salva cliente</button>
         <button type="button" id="annulla-cliente">Annulla</button>
       </fieldset>
@@ -479,7 +482,7 @@ export function mostraFormCliente(cliente = null) {
       const data = new Date(valore.length === 10 ? `${valore}T00:00:00` : valore);
       const mese = String(data.getMonth() + 1).padStart(2, "0");
       const giorno = String(data.getDate()).padStart(2, "0");
-      form.elements.data_di_nascita.value = `${data.getFullYear()}-${mese}-${giorno}`;
+      form.elements.data_di_nascita.value = `${giorno}/${mese}/${data.getFullYear()}`;
     }
   }
   form.elements.nome.focus();
@@ -493,4 +496,34 @@ export function messaggioClienti(testo, errore = false) {
 
 export function confermaEliminazioneCliente() {
   return window.confirm("Eliminare questo cliente?");
+}
+
+export function mostraStatoCamera(camera) {
+  const pannello = document.querySelector("#pannello-stato-camera");
+  pannello.hidden = false;
+  pannello.innerHTML = `<h3 id="titolo-stato-camera"></h3>
+    <form id="form-stato-camera">
+      <fieldset>
+        <label>Stato
+          <select name="stato" required>
+            <option value="disponibile">Disponibile</option>
+            <option value="fuori servizio">Fuori servizio</option>
+            <option value="manutenzione">In manutenzione</option>
+          </select>
+        </label>
+        <button type="submit">Salva stato</button>
+        <button type="button" id="annulla-stato-camera">Annulla</button>
+      </fieldset>
+      <p role="status"></p>
+    </form>`;
+  pannello.querySelector("h3").textContent = `Stato camera ${camera.numero_camera}`;
+  const form = pannello.querySelector("form");
+  form.dataset.id = camera.id_camera;
+  form.elements.stato.value = camera.stato;
+  form.elements.stato.focus();
+  pannello.scrollIntoView({ block: "nearest" });
+}
+
+export function chiudiStatoCamera() {
+  document.querySelector("#pannello-stato-camera").hidden = true;
 }

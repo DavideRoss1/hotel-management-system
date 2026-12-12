@@ -217,3 +217,38 @@ button:disabled {
   font: inherit;
   min-width: 0;
 }
+
+button.planning-camera {
+  text-align: left;
+  font: inherit;
+  white-space: pre-line;
+  line-height: 1.5;
+  border-top: 0;
+  border-left: 0;
+}
+
+button.planning-camera:hover {
+  background: #dceef9;
+}
+
+#pannello-stato-camera {
+  padding: 16px;
+  margin-bottom: 20px;
+  background: #f1f4f7;
+  border: 1px solid #cbd3dc;
+  border-radius: 5px;
+}
+
+#form-stato-camera fieldset {
+  border: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+#form-stato-camera select {
+  padding: 8px;
+  font: inherit;
+}

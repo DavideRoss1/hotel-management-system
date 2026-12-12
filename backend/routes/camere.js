@@ -58,6 +58,25 @@ router.get("/disponibili", async (req, res) => {
 });
 
 
+router.put("/:id/stato", async (req, res) => {
+  const { stato } = req.body;
+  if (!["disponibile", "fuori servizio", "manutenzione"].includes(stato)) {
+    return res.status(400).json({ errore: "Stato della camera non valido" });
+  }
+  try {
+    const [result] = await pool.query(
+      "UPDATE camera SET stato = ? WHERE id_camera = ?", [stato, req.params.id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ errore: "Camera non trovata" });
+    }
+    res.json({ messaggio: "Stato della camera aggiornato" });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ errore: "Impossibile aggiornare lo stato della camera" });
+  }
+});
+
 router.get("/:id", async (req, res) => { //get di una singola camera (id)
   try {
     const id = req.params.id;

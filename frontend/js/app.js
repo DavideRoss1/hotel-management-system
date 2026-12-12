@@ -1,3 +1,5 @@
+import { apriStatoCamera, salvaStatoCamera } from "./actions.js";
+import { chiudiStatoCamera } from "./view.js";
 import { aggiornaDisponibilita, salvaPrenotazione } from "./actions.js";
 import { visualizzaClienti, apriFormCliente, salvaCliente, rimuoviCliente } from "./actions.js";
 import { aggiungiAddebito, pagaAddebito, ricaricaAddebiti } from "./actions.js";
@@ -14,6 +16,8 @@ document.querySelector("#btn-clienti").addEventListener("click", () => visualizz
 document.querySelector("#contenuto").addEventListener("click", (event) => {
   const pulsante = event.target.closest("button");
   if (!pulsante) return;
+  if (pulsante.dataset.modificaStatoCamera) apriStatoCamera(pulsante.dataset.modificaStatoCamera);
+  if (pulsante.id === "annulla-stato-camera") chiudiStatoCamera();
   if (pulsante.id === "nuovo-cliente") apriFormCliente();
   if (pulsante.id === "annulla-cliente") visualizzaClienti();
   if (pulsante.dataset.modificaCliente) apriFormCliente(pulsante.dataset.modificaCliente);
@@ -33,19 +37,24 @@ document.querySelector("#contenuto").addEventListener("click", (event) => {
 
 document.querySelector("#contenuto").addEventListener("submit", (event) => {
   const form = event.target;
-  if (form.id !== "form-prenotazione" && form.id !== "form-addebito" && form.id !== "form-cliente" && !form.matches(".form-pagamento")) return;
+  if (form.id !== "form-stato-camera" && form.id !== "form-prenotazione" && form.id !== "form-addebito" && form.id !== "form-cliente" && !form.matches(".form-pagamento")) return;
   event.preventDefault();
+  if (form.id === "form-stato-camera") salvaStatoCamera(form);
   if (form.id === "form-cliente") salvaCliente(form);
   if (form.id === "form-prenotazione") salvaPrenotazione(form);
   if (form.id === "form-addebito") aggiungiAddebito(form);
   if (form.matches(".form-pagamento")) pagaAddebito(form);
 });
 
-document.querySelector("#contenuto").addEventListener("change", (event) => {
+function aggiornaDisponibilitaDaCampo(event) {
   if (event.target.form?.id === "form-prenotazione" &&
       ["arrivo", "partenza", "numero_ospiti"].includes(event.target.name)) {
     aggiornaDisponibilita(event.target.form);
   }
-});
+}
+
+for (const evento of ["input", "change"]) {
+  document.querySelector("#contenuto").addEventListener(evento, aggiornaDisponibilitaDaCampo);
+}
 
 visualizzaCamere();

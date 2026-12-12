@@ -47,9 +47,18 @@ router.post("/", async (req, res) => {
     const [result] = await pool.query(
       `INSERT INTO addebito
        (id_prenotazione, descrizione, importo, pagato)
-       VALUES (?, ?, ?, false)`,
-      [id_prenotazione, descrizione, importo]
+       SELECT id_prenotazione, ?, ?, false
+       FROM prenotazione
+       WHERE id_prenotazione = ?
+         AND stato_prenotazione NOT IN ('conclusa', 'rifiutata')`,
+      [descrizione, importo, id_prenotazione]
     );
+
+    if (result.affectedRows === 0) {
+      return res.status(409).json({
+        errore: "Impossibile aggiungere addebiti: prenotazione inesistente, conclusa o rifiutata"
+      });
+    }
 
     res.status(201).json({
       id_addebito: result.insertId,

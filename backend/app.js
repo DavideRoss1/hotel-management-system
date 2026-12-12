@@ -1,4 +1,6 @@
-import express from "express";
+import express from "express"; //express è la libreria che gira sopra
+//node.js, semplifica la creazione del server HTTP
+
 import camereRouter from "./routes/camere.js";
 import clientiRouter from "./routes/clienti.js";
 import prenotazioniRouter from "./routes/prenotazioni.js";
