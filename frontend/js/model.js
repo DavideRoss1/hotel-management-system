@@ -2,10 +2,30 @@ export const GIORNI_PLANNING = 14;
 export let camerePlanning = [];
 export let prenotazioniPlanning = [];
 
+async function leggiRisposta(response, messaggioErrore, statoAtteso = null) {
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    throw new Error(`${messaggioErrore} (risposta non valida dal server, HTTP ${response.status})`);
+  }
+
+  let dati;
+  try {
+    dati = await response.json();
+  } catch {
+    throw new Error(`${messaggioErrore} (JSON non valido dal server, HTTP ${response.status})`);
+  }
+
+  const ok = statoAtteso === null ? response.ok : response.status === statoAtteso;
+  if (!ok) {
+    throw new Error(dati?.errore || `${messaggioErrore} (HTTP ${response.status})`);
+  }
+
+  return dati;
+}
+
 export async function getCamere() {
   const response = await fetch("/api/camere");
-  const camere = await response.json();
-  if (!response.ok) throw new Error(camere.errore || "Impossibile caricare le camere");
+  const camere = await leggiRisposta(response, "Impossibile caricare le camere");
   camerePlanning = camere.sort((a, b) => Number(a.numero_camera) - Number(b.numero_camera));
   return camerePlanning;
 }
@@ -13,8 +33,7 @@ export async function getCamere() {
 export async function getPrenotazioni(dal, al) {
   const parametri = new URLSearchParams({ dal, al });
   const response = await fetch(`/api/prenotazioni?${parametri}`);
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare le prenotazioni");
+  const dati = await leggiRisposta(response, "Impossibile caricare le prenotazioni");
   // Come nell'API disponibilità, soltanto queste prenotazioni occupano la camera.
   prenotazioniPlanning = dati.filter(prenotazione =>
     prenotazione.stato_prenotazione === "confermata" || prenotazione.stato_prenotazione === "in corso"
@@ -24,23 +43,18 @@ export async function getPrenotazioni(dal, al) {
 
 export async function getClienti() {
   const response = await fetch("/api/clienti");
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare i clienti");
-  return dati;
+  return leggiRisposta(response, "Impossibile caricare i clienti");
 }
 
 export async function getListaPrenotazioni() {
   const response = await fetch("/api/prenotazioni");
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare le prenotazioni");
+  const dati = await leggiRisposta(response, "Impossibile caricare le prenotazioni");
   return dati.sort((a, b) => new Date(a.data_arrivo_prevista) - new Date(b.data_arrivo_prevista));
 }
 
 export async function getPrenotazione(id) {
   const response = await fetch(`/api/prenotazioni/${encodeURIComponent(id)}`);
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare la prenotazione");
-  return dati;
+  return leggiRisposta(response, "Impossibile caricare la prenotazione");
 }
 
 export async function checkinPrenotazione(id) {
@@ -55,9 +69,7 @@ async function registraOperazione(id, operazione) {
   const response = await fetch(`/api/prenotazioni/${encodeURIComponent(id)}/${operazione}`, {
     method: "POST"
   });
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile completare l'operazione");
-  return dati;
+  return leggiRisposta(response, "Impossibile completare l'operazione");
 }
 
 export function cellaLibera(camera, giorno, prenotazioni) {
@@ -88,17 +100,13 @@ export function getGiorni(dal) {
 
 export async function getDipendenti() {
   const response = await fetch("/api/dipendenti");
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare i dipendenti");
-  return dati;
+  return leggiRisposta(response, "Impossibile caricare i dipendenti");
 }
 
 export async function getDisponibilita(arrivo, partenza, ospiti) {
   const parametri = new URLSearchParams({ arrivo, partenza, ospiti });
   const response = await fetch(`/api/camere/disponibili?${parametri}`);
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile verificare la disponibilità");
-  return dati;
+  return leggiRisposta(response, "Impossibile verificare la disponibilità");
 }
 
 export async function creaPrenotazione(prenotazione) {
@@ -107,16 +115,12 @@ export async function creaPrenotazione(prenotazione) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(prenotazione)
   });
-  const dati = await response.json();
-  if (response.status !== 201) throw new Error(dati.errore || "Impossibile creare la prenotazione");
-  return dati;
+  return leggiRisposta(response, "Impossibile creare la prenotazione", 201);
 }
 
 export async function getAddebiti(idPrenotazione) {
   const response = await fetch(`/api/addebiti/prenotazione/${encodeURIComponent(idPrenotazione)}`);
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare gli addebiti");
-  return dati;
+  return leggiRisposta(response, "Impossibile caricare gli addebiti");
 }
 
 export async function creaAddebito(addebito) {
@@ -125,9 +129,7 @@ export async function creaAddebito(addebito) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(addebito)
   });
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile aggiungere l'addebito");
-  return dati;
+  return leggiRisposta(response, "Impossibile aggiungere l'addebito");
 }
 
 export async function registraPagamento(idAddebito, modalita) {
@@ -136,16 +138,12 @@ export async function registraPagamento(idAddebito, modalita) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ modalita_pagamento: modalita })
   });
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile registrare il pagamento");
-  return dati;
+  return leggiRisposta(response, "Impossibile registrare il pagamento");
 }
 
 export async function getCliente(id) {
   const response = await fetch(`/api/clienti/${encodeURIComponent(id)}`);
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile caricare il cliente");
-  return dati;
+  return leggiRisposta(response, "Impossibile caricare il cliente");
 }
 
 export async function creaCliente(cliente) {
@@ -154,9 +152,7 @@ export async function creaCliente(cliente) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(cliente)
   });
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile creare il cliente");
-  return dati;
+  return leggiRisposta(response, "Impossibile creare il cliente");
 }
 
 export async function modificaCliente(id, cliente) {
@@ -165,16 +161,12 @@ export async function modificaCliente(id, cliente) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(cliente)
   });
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile modificare il cliente");
-  return dati;
+  return leggiRisposta(response, "Impossibile modificare il cliente");
 }
 
 export async function eliminaCliente(id) {
   const response = await fetch(`/api/clienti/${encodeURIComponent(id)}`, { method: "DELETE" });
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile eliminare il cliente");
-  return dati;
+  return leggiRisposta(response, "Impossibile eliminare il cliente");
 }
 
 export async function modificaStatoCamera(id, stato) {
@@ -183,7 +175,5 @@ export async function modificaStatoCamera(id, stato) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ stato })
   });
-  const dati = await response.json();
-  if (!response.ok) throw new Error(dati.errore || "Impossibile aggiornare lo stato della camera");
-  return dati;
+  return leggiRisposta(response, "Impossibile aggiornare lo stato della camera");
 }

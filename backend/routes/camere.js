@@ -1,9 +1,16 @@
 import express from "express";
 import pool from "../db.js";
 
-const router = express.Router(); //logica che gestisce express dedicato alle camere
+const router = express.Router(); // sottorouter dell'app express main
 
-router.get("/", async (req, res) => { //get per tutte le camere
+function dataValida(valore) {
+  if (typeof valore !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(valore)) return false;
+  const data = new Date(`${valore}T00:00:00Z`);
+  return !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === valore;
+}
+
+//GET per tutte le camere
+router.get("/", async (req, res) => { 
   try {
     const [rows] = await pool.query("SELECT * FROM camera");
 
@@ -17,6 +24,7 @@ router.get("/", async (req, res) => { //get per tutte le camere
   }
 });
 
+// GET delle 'disponibili'
 router.get("/disponibili", async (req, res) => {
   try {
     const { arrivo, partenza, ospiti } = req.query;
@@ -24,6 +32,19 @@ router.get("/disponibili", async (req, res) => {
     if (!arrivo || !partenza || !ospiti) {
       return res.status(400).json({
         errore: "Specificare arrivo, partenza e ospiti"
+      });
+    }
+
+    if (!dataValida(arrivo) || !dataValida(partenza) || arrivo >= partenza) {
+      return res.status(400).json({
+        errore: "Specificare arrivo e partenza come date valide YYYY-MM-DD, con arrivo precedente alla partenza"
+      });
+    }
+
+    const numeroOspiti = Number(ospiti);
+    if (String(ospiti).trim() === "" || !Number.isInteger(numeroOspiti) || numeroOspiti < 1) {
+      return res.status(400).json({
+        errore: "Il numero di ospiti deve essere un intero maggiore o uguale a 1"
       });
     }
 
@@ -44,7 +65,7 @@ router.get("/disponibili", async (req, res) => {
              AND p.data_partenza_prevista > ?
          )
        ORDER BY c.prezzo_per_notte, c.numero_camera`,
-      [ospiti, partenza, arrivo]
+      [numeroOspiti, partenza, arrivo]
     );
 
     res.json(rows);
@@ -64,6 +85,23 @@ router.put("/:id/stato", async (req, res) => {
     return res.status(400).json({ errore: "Stato della camera non valido" });
   }
   try {
+    if (stato === "fuori servizio" || stato === "manutenzione") {
+      const [prenotazioniAttive] = await pool.query(
+        `SELECT id_prenotazione
+         FROM prenotazione
+         WHERE id_camera = ?
+           AND stato_prenotazione IN ('confermata', 'in corso')
+         LIMIT 1`,
+        [req.params.id]
+      );
+
+      if (prenotazioniAttive.length > 0) {
+        return res.status(409).json({
+          errore: "Impossibile cambiare lo stato della camera: sono presenti prenotazioni confermate o in corso"
+        });
+      }
+    }
+
     const [result] = await pool.query(
       "UPDATE camera SET stato = ? WHERE id_camera = ?", [stato, req.params.id]
     );
@@ -77,7 +115,8 @@ router.put("/:id/stato", async (req, res) => {
   }
 });
 
-router.get("/:id", async (req, res) => { //get di una singola camera (id)
+//get di una singola camera (id)
+router.get("/:id", async (req, res) => { 
   try {
     const id = req.params.id;
 

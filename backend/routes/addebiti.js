@@ -2,6 +2,7 @@ import express from "express";
 import pool from "../db.js";
 
 const router = express.Router();
+const MODALITA_PAGAMENTO = ["contanti", "carta", "bonifico"];
 
 
 // Visualizza gli addebiti di una prenotazione
@@ -38,9 +39,23 @@ router.post("/", async (req, res) => {
       importo
     } = req.body;
 
-    if (!id_prenotazione || !descrizione || !importo) {
+    if (
+      !id_prenotazione ||
+      typeof descrizione !== "string" ||
+      !descrizione.trim() ||
+      importo === undefined ||
+      importo === null ||
+      importo === ""
+    ) {
       return res.status(400).json({
         errore: "Tutti i campi sono obbligatori"
+      });
+    }
+
+    const importoNumerico = Number(importo);
+    if (typeof importo === "boolean" || !Number.isFinite(importoNumerico) || importoNumerico <= 0) {
+      return res.status(400).json({
+        errore: "L'importo deve essere un numero valido maggiore di zero"
       });
     }
 
@@ -51,7 +66,7 @@ router.post("/", async (req, res) => {
        FROM prenotazione
        WHERE id_prenotazione = ?
          AND stato_prenotazione NOT IN ('conclusa', 'rifiutata')`,
-      [descrizione, importo, id_prenotazione]
+      [descrizione.trim(), importoNumerico, id_prenotazione]
     );
 
     if (result.affectedRows === 0) {
@@ -81,9 +96,9 @@ router.put("/:id/pagamento", async (req, res) => {
     const id = req.params.id;
     const { modalita_pagamento } = req.body;
 
-    if (!modalita_pagamento) {
+    if (!modalita_pagamento || !MODALITA_PAGAMENTO.includes(modalita_pagamento)) {
       return res.status(400).json({
-        errore: "Specificare la modalità di pagamento"
+        errore: "Modalità di pagamento non valida: ammessi contanti, carta o bonifico"
       });
     }
 

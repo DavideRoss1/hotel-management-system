@@ -3,19 +3,19 @@ import pool from "../db.js";
 
 const router = express.Router();
 
+// Il confronto ISO verifica anche date impossibili, come il 30 febbraio.
+function dataValida(valore) {
+  if (typeof valore !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(valore)) return false;
+  const data = new Date(`${valore}T00:00:00Z`);
+  return !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === valore;
+}
+
 router.get("/", async (req, res) => {
   try {
     const { dal, al } = req.query;
     const filtraPeriodo = dal !== undefined || al !== undefined;
 
     if (filtraPeriodo) {
-      // Il confronto ISO verifica anche date impossibili, come il 30 febbraio.
-      const dataValida = (valore) => {
-        if (typeof valore !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(valore)) return false;
-        const data = new Date(`${valore}T00:00:00Z`);
-        return !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === valore;
-      };
-
       if (!dataValida(dal) || !dataValida(al) || dal >= al) {
         return res.status(400).json({
           errore: "Specificare dal e al come date valide YYYY-MM-DD, con dal precedente ad al"
@@ -119,6 +119,7 @@ router.get("/:id", async (req, res) => {
 });
 
 router.post("/", async (req, res) => {
+  let connection;
   try {
     const {
       id_camera,
@@ -133,7 +134,9 @@ router.post("/", async (req, res) => {
       !id_camera ||
       !id_cliente ||
       !id_dipendente ||
-      !numero_ospiti ||
+      numero_ospiti === undefined ||
+      numero_ospiti === null ||
+      numero_ospiti === "" ||
       !data_arrivo_prevista ||
       !data_partenza_prevista
     ) {
@@ -142,34 +145,68 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const [camere] = await pool.query(
-      `SELECT *
-       FROM camera AS c
-       WHERE c.id_camera = ?
-         AND c.stato = 'disponibile'
-         AND c.n_massimo_ospiti >= ?
-         AND c.id_camera NOT IN (
-           SELECT p.id_camera
-           FROM prenotazione AS p
-           WHERE p.stato_prenotazione IN ('confermata', 'in corso')
-             AND p.data_arrivo_prevista < ?
-             AND p.data_partenza_prevista > ?
-         )`,
-      [
-        id_camera,
-        numero_ospiti,
-        data_partenza_prevista,
-        data_arrivo_prevista
-      ]
+    if (
+      !dataValida(data_arrivo_prevista) ||
+      !dataValida(data_partenza_prevista) ||
+      data_arrivo_prevista >= data_partenza_prevista
+    ) {
+      return res.status(400).json({
+        errore: "Specificare arrivo e partenza come date valide YYYY-MM-DD, con arrivo precedente alla partenza"
+      });
+    }
+
+    const ospiti = Number(numero_ospiti);
+    if (
+      typeof numero_ospiti === "boolean" ||
+      String(numero_ospiti).trim() === "" ||
+      !Number.isInteger(ospiti) ||
+      ospiti < 1
+    ) {
+      return res.status(400).json({
+        errore: "Il numero di ospiti deve essere un intero maggiore o uguale a 1"
+      });
+    }
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    // Blocchiamo la riga della camera e le eventuali sovrapposizioni in transazione per evitare race condition.
+    const [camere] = await connection.query(
+      `SELECT id_camera
+       FROM camera
+       WHERE id_camera = ?
+         AND stato = 'disponibile'
+         AND n_massimo_ospiti >= ?
+       FOR UPDATE`,
+      [id_camera, ospiti]
     );
 
     if (camere.length === 0) {
+      await connection.rollback();
       return res.status(400).json({
         errore: "Camera non disponibile per il periodo richiesto"
       });
     }
 
-    const [result] = await pool.query(
+    const [sovrapposizioni] = await connection.query(
+      `SELECT id_prenotazione
+       FROM prenotazione
+       WHERE id_camera = ?
+         AND stato_prenotazione IN ('confermata', 'in corso')
+         AND data_arrivo_prevista < ?
+         AND data_partenza_prevista > ?
+       FOR UPDATE`,
+      [id_camera, data_partenza_prevista, data_arrivo_prevista]
+    );
+
+    if (sovrapposizioni.length > 0) {
+      await connection.rollback();
+      return res.status(400).json({
+        errore: "Camera non disponibile per il periodo richiesto"
+      });
+    }
+
+    const [result] = await connection.query(
       `INSERT INTO prenotazione
        (
          id_camera,
@@ -186,11 +223,13 @@ router.post("/", async (req, res) => {
         id_camera,
         id_cliente,
         id_dipendente,
-        numero_ospiti,
+        ospiti,
         data_arrivo_prevista,
         data_partenza_prevista
       ]
     );
+
+    await connection.commit();
 
     res.status(201).json({
       id_prenotazione: result.insertId,
@@ -198,11 +237,22 @@ router.post("/", async (req, res) => {
     });
 
   } catch (error) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error(rollbackError);
+      }
+    }
     console.error(error);
 
     res.status(500).json({
       errore: "Errore durante la creazione della prenotazione"
     });
+  } finally {
+    if (connection) {
+      connection.release();
+    }
   }
 });
 

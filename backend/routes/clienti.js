@@ -75,6 +75,12 @@ router.post("/", async (req, res) => {
   } catch (error) {
     console.error(error);
 
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        errore: "Esiste già un cliente con questo codice fiscale"
+      });
+    }
+
     res.status(500).json({
       errore: "Errore durante la creazione del cliente"
     });
@@ -121,6 +127,12 @@ router.put("/:id", async (req, res) => {
 
   } catch (error) {
     console.error(error);
+
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        errore: "Esiste già un cliente con questo codice fiscale"
+      });
+    }
 
     res.status(500).json({
       errore: "Errore durante la modifica del cliente"
